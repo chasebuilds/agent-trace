@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>agent-trace, a replay viewer for LLM agent runs</title>
+<meta name="description" content="Replay and analyze LLM agent runs in your browser: swimlane timeline, conversation replay, token and cost curves, loop and retry-storm detection, and step-by-step run diffs. Nothing is uploaded.">
+<meta name="theme-color" content="#e9ddcf">
+<meta property="og:type" content="website">
+<meta property="og:title" content="agent-trace: replay and debug LLM agent runs">
+<meta property="og:description" content="Swimlane timeline, conversation replay, cost curves, loop detection and run diffs for agent traces. Runs locally in your browser.">
+<meta property="og:url" content="https://chasebuilds.github.io/agent-trace/">
+<meta property="og:image" content="https://chasebuilds.github.io/agent-trace/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="An agent run shown as swimlanes of model and tool calls, with diagnostics flagging a retry storm">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="agent-trace: replay and debug LLM agent runs">
+<meta name="twitter:description" content="Swimlane timeline, conversation replay, cost curves, loop detection and run diffs for agent traces. Runs locally in your browser.">
+<meta name="twitter:image" content="https://chasebuilds.github.io/agent-trace/og.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='2' y='2' width='28' height='28' rx='8' fill='%232a2019'/%3E%3Crect x='6' y='8' width='12' height='4' rx='2' fill='%23e2583a'/%3E%3Crect x='12' y='14' width='14' height='4' rx='2' fill='%236fb6cf'/%3E%3Crect x='9' y='20' width='9' height='4' rx='2' fill='%23f4b48f'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/app.css">
+<link rel="modulepreload" href="js/app.js">
+<link rel="modulepreload" href="js/schema.js">
+<link rel="modulepreload" href="js/adapters.js">
+<link rel="modulepreload" href="js/model.js">
+<link rel="modulepreload" href="js/cost.js">
+<link rel="modulepreload" href="js/diagnose.js">
+<link rel="modulepreload" href="js/diff.js">
+<link rel="modulepreload" href="js/timeline.js">
+<link rel="modulepreload" href="js/charts.js">
+<link rel="modulepreload" href="js/vlist.js">
+<link rel="modulepreload" href="js/dom.js">
+<link rel="modulepreload" href="js/format.js">
+<link rel="modulepreload" href="js/state.js">
+</head>
+<body>
+<div class="backdrop" aria-hidden="true"><i class="blob b1"></i><i class="blob b2"></i><i class="blob b3"></i><i class="grid-lines"></i></div>
+
+<div class="app" id="app">
+  <header class="bar glass">
+    <a class="brand" href="./" aria-label="agent-trace home">
+      <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="2" width="28" height="28" rx="8" class="logo-bg"/><rect x="6" y="8" width="12" height="4" rx="2" fill="var(--me)" stroke="none"/><rect x="12" y="14" width="14" height="4" rx="2" fill="var(--river)" stroke="none"/><rect x="9" y="20" width="9" height="4" rx="2" fill="var(--peach)" stroke="none"/></svg>
+      <span class="brand-text"><span class="brand-name">agent-trace</span><span class="tag">Agent run replay</span></span>
+    </a>
+    <div class="picker">
+      <label class="sr" for="runSelect">Run to view</label>
+      <select id="runSelect" class="select"></select>
+      <button class="pill" id="openBtn" type="button" title="Open a trace file (O)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V6a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v2M4 19l3-8h15l-3 8z"/></svg><span>Open</span>
+      </button>
+      <input type="file" id="fileInput" accept=".jsonl,.json,.ndjson,.txt,application/json" multiple hidden>
+    </div>
+    <span class="local" data-tip="Traces are parsed in this tab with JavaScript. Nothing is uploaded or sent anywhere.">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span>Local only</span>
+    </span>
+    <div class="bar-actions">
+      <button class="icon-btn" id="themeBtn" type="button" title="Toggle light or dark (T)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg><span class="sr">Toggle theme</span></button>
+      <button class="icon-btn" id="helpBtn" type="button" title="Keyboard shortcuts (?)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01"/></svg><span class="sr">Keyboard shortcuts</span></button>
+    </div>
+  </header>
+
+  <section class="tiles" id="tiles" aria-label="Run summary"></section>
+
+  <main class="stage glass" id="stage">
+    <section class="view" id="view-timeline" role="tabpanel" aria-labelledby="tab-timeline">
+      <div class="view-head">
+        <h2>Timeline</h2>
+        <div class="legend" aria-hidden="true"><span><i class="sw model"></i>model call</span><span><i class="sw tool"></i>tool call</span><span><i class="sw err"></i>error</span><span><i class="sw spawn"></i>subagent</span></div>
+        <div class="head-actions">
+          <button class="chip hl-chip" id="hlClear" type="button" hidden title="Clear highlight (Esc)"></button>
+          <button class="icon-btn" id="zoomOut" type="button" title="Zoom out (-)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M8 11h6M20 20l-4-4"/></svg><span class="sr">Zoom out</span></button>
+          <button class="icon-btn" id="zoomIn" type="button" title="Zoom in (+)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M8 11h6M11 8v6M20 20l-4-4"/></svg><span class="sr">Zoom in</span></button>
+          <button class="pill ghost" id="zoomFit" type="button" title="Fit the whole run (0)">Fit</button>
+        </div>
+      </div>
+      <div class="tl-wrap" id="tlWrap">
+        <canvas id="tlCanvas" tabindex="0" role="img" aria-label="Timeline of the run"></canvas>
+      </div>
+      <div class="tl-overview"><canvas id="tlOverview" aria-label="Whole-run overview; drag to move the view"></canvas></div>
+      <p class="hint" id="tlHint">Scroll to zoom, drag to pan, click a bar for details. <kbd>J</kbd> <kbd>K</kbd> step through events.</p>
+    </section>
+
+    <section class="view" id="view-replay" role="tabpanel" aria-labelledby="tab-replay" hidden>
+      <div class="view-head">
+        <h2>Replay</h2>
+        <div class="transport" role="group" aria-label="Playback">
+          <button class="icon-btn" id="rpPrev" type="button" title="Previous step (Left)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5l-9 7 9 7zM6 5v14"/></svg><span class="sr">Previous step</span></button>
+          <button class="pill primary" id="rpPlay" type="button" aria-pressed="false" title="Play or pause (Space)">
+            <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5l12 7-12 7z" fill="currentColor"/></svg>
+            <svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg>
+            <span id="rpPlayLabel">Play</span>
+          </button>
+          <button class="icon-btn" id="rpNext" type="button" title="Next step (Right)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5l9 7-9 7zM18 5v14"/></svg><span class="sr">Next step</span></button>
+          <label class="sr" for="rpSpeed">Playback speed</label>
+          <select id="rpSpeed" class="select small"><option value="1">1x</option><option value="4" selected>4x</option><option value="16">16x</option><option value="64">64x</option></select>
+        </div>
+      </div>
+      <div class="scrub">
+        <label class="sr" for="rpScrub">Replay position</label>
+        <input type="range" id="rpScrub" min="0" max="0" value="0" step="1">
+        <output id="rpPos" class="num" for="rpScrub">0 / 0</output>
+      </div>
+      <div class="replay-body">
+        <div class="vlist" id="rpList" role="list" aria-label="Events in order" tabindex="0"></div>
+        <aside class="replay-side" aria-label="Totals at the playhead">
+          <h3>At this step</h3>
+          <dl class="kv" id="rpStats"></dl>
+          <h3>Context of this agent</h3>
+          <svg class="spark" id="rpSpark" viewBox="0 0 240 70" preserveAspectRatio="none" role="img" aria-label="Context size over time"></svg>
+        </aside>
+      </div>
+    </section>
+
+    <section class="view" id="view-cost" role="tabpanel" aria-labelledby="tab-cost" hidden>
+      <div class="view-head"><h2>Cost and tokens</h2><p class="note" id="priceNote">Estimates use the price table below. The bundled prices are placeholders: edit them to match your rates.</p></div>
+      <div class="cost-grid">
+        <figure class="card chart-card">
+          <figcaption><span>Cumulative cost</span><output class="num" id="costTotal"></output></figcaption>
+          <div class="chart-box"><svg id="costChart" class="chart" role="img" aria-label="Cumulative cost over time"></svg></div>
+        </figure>
+        <figure class="card chart-card">
+          <figcaption><span>Context window per agent</span><span class="mini-legend" id="ctxLegend"></span></figcaption>
+          <div class="chart-box"><svg id="ctxChart" class="chart" role="img" aria-label="Input tokens per model call over time, per agent"></svg></div>
+        </figure>
+        <div class="card table-card">
+          <h3>By model</h3>
+          <div class="table-scroll"><table class="data" id="modelTable"></table></div>
+          <h3>By agent</h3>
+          <div class="table-scroll"><table class="data" id="agentTable"></table></div>
+        </div>
+        <div class="card table-card">
+          <h3>Price table <span class="badge warn">placeholder</span></h3>
+          <p class="small">US dollars per million tokens. These example numbers are made up for the fictional models in the demos; they are not current list prices. <code>*</code> matches any other model. Saved in this browser only.</p>
+          <div class="table-scroll"><table class="data prices" id="priceTable"></table></div>
+          <div class="row-actions"><button class="pill ghost" id="priceAdd" type="button">Add model</button><button class="pill ghost" id="priceReset" type="button">Reset to placeholders</button></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="view" id="view-diag" role="tabpanel" aria-labelledby="tab-diag" hidden>
+      <div class="view-head"><h2>Diagnostics</h2><p class="note">Each finding links to the events behind it. Click a finding to highlight them on the timeline.</p></div>
+      <div class="metrics" id="diagMetrics"></div>
+      <ol class="findings" id="findings"></ol>
+    </section>
+
+    <section class="view" id="view-diff" role="tabpanel" aria-labelledby="tab-diff" hidden>
+      <div class="view-head">
+        <h2>Diff two runs</h2>
+        <div class="diff-pick">
+          <span class="ab a">A</span><span class="diff-name" id="diffA"></span>
+          <button class="icon-btn" id="diffSwap" type="button" title="Swap A and B"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h12l-3-3M17 17H5l3 3"/></svg><span class="sr">Swap A and B</span></button>
+          <span class="ab b">B</span><label class="sr" for="cmpSelect">Run to compare with</label><select id="cmpSelect" class="select"></select>
+        </div>
+      </div>
+      <p class="verdict" id="verdict"></p>
+      <div class="diff-top">
+        <table class="data compare" id="compareTable"></table>
+        <div class="ribbon-wrap">
+          <div class="ribbon-head"><span>Alignment</span><span class="mini-legend"><i class="sw same"></i>same <i class="sw changed"></i>changed <i class="sw onlya"></i>only A <i class="sw onlyb"></i>only B</span></div>
+          <canvas id="ribbon" aria-label="Alignment overview; click to jump"></canvas>
+          <button class="pill ghost" id="jumpDiverge" type="button" title="Jump to the first difference (D)">Jump to divergence</button>
+        </div>
+      </div>
+      <div class="diff-cols" aria-hidden="true"><span>#</span><span>A</span><span>B</span></div>
+      <div class="vlist diff-list" id="diffList" role="list" aria-label="Aligned steps" tabindex="0"></div>
+    </section>
+
+    <div class="stage-msg" id="stageMsg" hidden></div>
+  </main>
+
+  <nav class="dock glass" role="tablist" aria-label="Views">
+    <button role="tab" id="tab-timeline" data-view="timeline" aria-controls="view-timeline" aria-selected="true" title="Timeline (1)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h9M8 12h12M6 18h7"/></svg><span>Timeline</span></button>
+    <button role="tab" id="tab-replay" data-view="replay" aria-controls="view-replay" aria-selected="false" title="Replay (2)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg><span>Replay</span></button>
+    <button role="tab" id="tab-cost" data-view="cost" aria-controls="view-cost" aria-selected="false" title="Cost and tokens (3)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19l5-6 4 3 7-9"/><path d="M4 4v15h16"/></svg><span>Cost</span></button>
+    <button role="tab" id="tab-diag" data-view="diag" aria-controls="view-diag" aria-selected="false" title="Diagnostics (4)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/></svg><span>Diagnostics</span><b class="count" id="diagCount" hidden></b></button>
+    <button role="tab" id="tab-diff" data-view="diff" aria-controls="view-diff" aria-selected="false" title="Diff (5)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M17 4v16M7 8h10M7 16h10"/></svg><span>Diff</span></button>
+  </nav>
+</div>
+
+<aside class="inspector glass" id="inspector" aria-label="Event details" hidden>
+  <header class="insp-head">
+    <div class="insp-title" id="inspTitle"></div>
+    <button class="icon-btn" id="inspClose" type="button" title="Close (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg><span class="sr">Close details</span></button>
+  </header>
+  <div class="insp-body" id="inspBody"></div>
+</aside>
+
+<div class="drop" id="drop" hidden><div class="drop-card glass"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><p><strong>Drop a trace to open it</strong></p><p class="small">Drop two files to compare them. Files are read in this tab; nothing is uploaded.</p></div></div>
+
+<dialog class="help glass" id="helpDlg" aria-labelledby="helpTitle">
+  <h2 id="helpTitle">Keyboard shortcuts</h2>
+  <table>
+    <tr><td><kbd>1</kbd> to <kbd>5</kbd></td><td>Timeline, replay, cost, diagnostics, diff</td></tr>
+    <tr><td><kbd>J</kbd> <kbd>K</kbd></td><td>Next or previous event (opens its details)</td></tr>
+    <tr><td><kbd>+</kbd> <kbd>-</kbd> <kbd>0</kbd></td><td>Zoom the timeline in, out, or fit the run</td></tr>
+    <tr><td><kbd>Left</kbd> <kbd>Right</kbd></td><td>Pan the timeline, or step the replay</td></tr>
+    <tr><td><kbd>Space</kbd></td><td>Play or pause the replay</td></tr>
+    <tr><td><kbd>N</kbd></td><td>Next finding on the timeline</td></tr>
+    <tr><td><kbd>D</kbd></td><td>Jump to where the two runs diverge</td></tr>
+    <tr><td><kbd>O</kbd></td><td>Open a trace file</td></tr>
+    <tr><td><kbd>T</kbd></td><td>Light or dark theme</td></tr>
+    <tr><td><kbd>Esc</kbd></td><td>Close details, clear the highlight</td></tr>
+    <tr><td><kbd>?</kbd></td><td>This help</td></tr>
+  </table>
+  <p class="small">Open agent-trace JSONL, or an OpenAI-style or Anthropic-style chat log (converted on a best-effort basis). Everything runs in this tab: no file leaves your machine.</p>
+  <form method="dialog"><button class="pill primary" type="submit">Close</button></form>
+</dialog>
+
+<dialog class="help glass" id="issuesDlg" aria-labelledby="issuesTitle">
+  <h2 id="issuesTitle">Problems in this trace</h2>
+  <ol class="issues" id="issuesList"></ol>
+  <form method="dialog"><button class="pill primary" type="submit">Close</button></form>
+</dialog>
+
+<div class="tip" id="tip" role="tooltip" hidden></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<noscript><p class="noscript glass">agent-trace needs JavaScript. It runs entirely in your browser.</p></noscript>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,187 @@
+{
+  "model": "atlas-mini",
+  "title": "Rename a config key (OpenAI-style log)",
+  "messages": [
+    {
+      "role": "system",
+      "content": "You are a coding agent. Use the tools to inspect and change the repository."
+    },
+    {
+      "role": "user",
+      "content": "Rename the config key \"maxConn\" to \"maxConnections\" everywhere.",
+      "created": 1773651600
+    },
+    {
+      "role": "assistant",
+      "content": null,
+      "created": 1773651602,
+      "usage": {
+        "prompt_tokens": 1820,
+        "completion_tokens": 64,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "finish_reason": "tool_calls",
+      "tool_calls": [
+        {
+          "id": "call_1",
+          "type": "function",
+          "function": {
+            "name": "grep",
+            "arguments": "{\"pattern\":\"maxConn\",\"path\":\".\"}"
+          }
+        }
+      ]
+    },
+    {
+      "role": "tool",
+      "tool_call_id": "call_1",
+      "content": "config/default.json:4\nsrc/db/pool.js:12\nsrc/db/pool.js:30",
+      "created": 1773651603
+    },
+    {
+      "role": "assistant",
+      "content": "Three hits. Editing all of them.",
+      "created": 1773651605,
+      "usage": {
+        "prompt_tokens": 1990,
+        "completion_tokens": 140,
+        "prompt_tokens_details": {
+          "cached_tokens": 1792
+        }
+      },
+      "finish_reason": "tool_calls",
+      "tool_calls": [
+        {
+          "id": "call_2",
+          "type": "function",
+          "function": {
+            "name": "edit_file",
+            "arguments": "{\"path\":\"config/default.json\",\"old\":\"maxConn\",\"new\":\"maxConnections\"}"
+          }
+        },
+        {
+          "id": "call_3",
+          "type": "function",
+          "function": {
+            "name": "edit_file",
+            "arguments": "{\"path\":\"src/db/pool.js\",\"old\":\"maxConn\",\"new\":\"maxConnections\",\"all\":true}"
+          }
+        }
+      ]
+    },
+    {
+      "role": "tool",
+      "tool_call_id": "call_2",
+      "content": "1 replacement",
+      "created": 1773651606
+    },
+    {
+      "role": "tool",
+      "tool_call_id": "call_3",
+      "content": "2 replacements",
+      "created": 1773651606
+    },
+    {
+      "role": "assistant",
+      "content": null,
+      "created": 1773651608,
+      "usage": {
+        "prompt_tokens": 2210,
+        "completion_tokens": 40,
+        "prompt_tokens_details": {
+          "cached_tokens": 1920
+        }
+      },
+      "finish_reason": "tool_calls",
+      "tool_calls": [
+        {
+          "id": "call_4",
+          "type": "function",
+          "function": {
+            "name": "run_tests",
+            "arguments": "{\"cmd\":\"npm test\"}"
+          }
+        }
+      ]
+    },
+    {
+      "role": "tool",
+      "tool_call_id": "call_4",
+      "content": "Error: 1 failing (pool reads maxConn from env)",
+      "created": 1773651614
+    },
+    {
+      "role": "assistant",
+      "content": "The env override still uses the old name. Updating it.",
+      "created": 1773651616,
+      "usage": {
+        "prompt_tokens": 2390,
+        "completion_tokens": 120,
+        "prompt_tokens_details": {
+          "cached_tokens": 2176
+        }
+      },
+      "finish_reason": "tool_calls",
+      "tool_calls": [
+        {
+          "id": "call_5",
+          "type": "function",
+          "function": {
+            "name": "edit_file",
+            "arguments": "{\"path\":\"src/db/pool.js\",\"old\":\"env.MAX_CONN\",\"new\":\"env.MAX_CONNECTIONS\"}"
+          }
+        }
+      ]
+    },
+    {
+      "role": "tool",
+      "tool_call_id": "call_5",
+      "content": "1 replacement",
+      "created": 1773651617
+    },
+    {
+      "role": "assistant",
+      "content": null,
+      "created": 1773651618,
+      "usage": {
+        "prompt_tokens": 2540,
+        "completion_tokens": 36,
+        "prompt_tokens_details": {
+          "cached_tokens": 2432
+        }
+      },
+      "finish_reason": "tool_calls",
+      "tool_calls": [
+        {
+          "id": "call_6",
+          "type": "function",
+          "function": {
+            "name": "run_tests",
+            "arguments": "{\"cmd\":\"npm test\"}"
+          }
+        }
+      ]
+    },
+    {
+      "role": "tool",
+      "tool_call_id": "call_6",
+      "content": "41 passing",
+      "created": 1773651624
+    },
+    {
+      "role": "assistant",
+      "content": "Renamed maxConn to maxConnections in the config, the pool and its env override. All 41 tests pass.",
+      "created": 1773651626,
+      "usage": {
+        "prompt_tokens": 2610,
+        "completion_tokens": 52,
+        "prompt_tokens_details": {
+          "cached_tokens": 2560
+        }
+      },
+      "finish_reason": "stop"
+    }
+  ]
+}

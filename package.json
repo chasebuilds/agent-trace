@@ -1,0 +1,19 @@
+{
+  "name": "agent-trace",
+  "version": "1.0.0",
+  "description": "Replay and analyze LLM agent runs in the browser: swimlane timeline, conversation replay, cost and context curves, loop and retry detection, and run diffs. No dependencies, nothing uploaded.",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "author": "chasebuilds",
+  "homepage": "https://chasebuilds.github.io/agent-trace/",
+  "repository": { "type": "git", "url": "https://github.com/chasebuilds/agent-trace.git" },
+  "engines": { "node": ">=20" },
+  "bin": { "agent-trace": "cli/agent-trace.mjs" },
+  "scripts": {
+    "test": "node --test",
+    "bench": "node tools/bench.mjs",
+    "examples": "node tools/make-examples.mjs",
+    "summary": "node cli/agent-trace.mjs summary docs/examples/retry-storm.jsonl"
+  }
+}
